@@ -13,12 +13,11 @@
     <Description>A tiny tray screenshot tool with annotations.</Description>
   </PropertyGroup>
 
-  <!-- `dotnet publish -r win-x64` (or win-arm64) produces one self-contained exe. -->
+  <!-- `dotnet publish -r win-x64` produces one small exe that needs the .NET 8 Desktop Runtime.
+       Windows shows a download prompt when the runtime is missing. -->
   <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
-    <SelfContained>true</SelfContained>
+    <SelfContained>false</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
-    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <DebugType>none</DebugType>
   </PropertyGroup>
 

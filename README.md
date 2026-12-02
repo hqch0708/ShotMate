@@ -55,7 +55,7 @@ Native ports live in this repository, each written with the platform's own stack
 
 | Platform | Stack | Default shortcut | Docs |
 | --- | --- | --- | --- |
-| Windows 10/11 (x64, ARM64) | C# / WPF on .NET 8 | **Ctrl+Shift+S** | [windows/README.md](windows/README.md) |
+| Windows 10/11 (x64) | C# / WPF on .NET 8 | **Ctrl+Shift+S** | [windows/README.md](windows/README.md) |
 | Ubuntu 24.04+ (X11 and Wayland) | Rust / GTK4 | **Ctrl+Shift+A** | [linux/README.md](linux/README.md) |
 
 Release builds (`ShotMate-win-*.zip`, `shotmate_*.deb`) are attached to each [GitHub Release](https://github.com/shimentosh/ShotMate/releases/latest). The Windows and Linux versions have not been tested on real hardware as widely as the macOS one, so please [report any issue](https://github.com/shimentosh/ShotMate/issues).

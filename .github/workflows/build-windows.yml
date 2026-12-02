@@ -29,7 +29,7 @@ jobs:
       - name: Test
         run: dotnet test windows/ShotMate.sln -c Release --no-build
 
-      - name: Publish win-x64 and win-arm64
+      - name: Publish win-x64
         run: ./windows/build.ps1 -SkipTests
 
       - name: Upload artifacts

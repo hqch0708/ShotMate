@@ -1,15 +1,14 @@
 <#
 .SYNOPSIS
-    Builds ShotMate for Windows: runs the tests, publishes self-contained single-file exes and zips them.
+    Builds ShotMate for Windows: runs the tests, publishes small single-file exes that need the .NET 8 Desktop Runtime and zips them.
 
 .EXAMPLE
-    ./build.ps1                      # win-x64 and win-arm64 -> dist/ShotMate-win-x64.zip, dist/ShotMate-win-arm64.zip
-    ./build.ps1 -Runtime win-x64     # only the 64-bit Intel/AMD build
+    ./build.ps1                      # win-x64 -> dist/ShotMate-win-x64.zip
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('win-x64', 'win-arm64')]
-    [string[]]$Runtime = @('win-x64', 'win-arm64'),
+    [ValidateSet('win-x64')]
+    [string[]]$Runtime = @('win-x64'),
     [string]$Configuration = 'Release',
     [switch]$SkipTests
 )
@@ -31,7 +30,7 @@ foreach ($rid in $Runtime) {
     $out = Join-Path $dist "publish-$rid"
     if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 
-    dotnet publish $project -c $Configuration -r $rid --self-contained -p:PublishSingleFile=true -o $out
+    dotnet publish $project -c $Configuration -r $rid --self-contained false -p:PublishSingleFile=true -o $out
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $rid." }
 
     $zip = Join-Path $dist "ShotMate-$rid.zip"

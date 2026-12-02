@@ -2,7 +2,7 @@
 
 The native Windows version of ShotMate: **hotkey → select → mark up → Ctrl+V.** A tiny tray app (C# / WPF on .NET 8, no third-party dependencies, no network code) that copies annotated screenshots straight to your clipboard.
 
-Requires Windows 10 or 11, x64 or ARM64.
+Requires Windows 10 or 11 (x64) and the [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0/runtime). If it's missing, Windows shows a prompt that opens the download page; install it and run `ShotMate.exe` again.
 
 ## Use it
 
@@ -38,10 +38,10 @@ Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0).
 cd windows
 dotnet test                              # unit tests for ShotMate.Core
 dotnet run --project src/ShotMate.App    # run from source
-./build.ps1                              # dist/ShotMate-win-x64.zip and dist/ShotMate-win-arm64.zip
+./build.ps1                              # dist/ShotMate-win-x64.zip
 ```
 
-`build.ps1` runs `dotnet publish -c Release -r <rid> --self-contained -p:PublishSingleFile=true` for each runtime and zips the single `ShotMate.exe`.
+`build.ps1` runs `dotnet publish -c Release -r <rid> --self-contained false -p:PublishSingleFile=true` for each runtime and zips the single `ShotMate.exe` (a few hundred KB, since it relies on the installed runtime).
 
 The WPF project can also be compiled on macOS or Linux with `-p:EnableWindowsTargeting=true` (it only runs on Windows).
 
