@@ -1,0 +1,43 @@
+name: Build Linux
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "linux/**"
+      - ".github/workflows/build-linux.yml"
+  pull_request:
+    paths:
+      - "linux/**"
+      - ".github/workflows/build-linux.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: linux
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-4-dev libx11-dev pkg-config build-essential
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: linux
+      - name: Build
+        run: cargo build --release --locked
+      - name: Test
+        run: cargo test --locked
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deb
+      - name: Package .deb
+        run: cargo deb --no-build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shotmate-deb
+          path: linux/target/debian/*.deb
+          if-no-files-found: error

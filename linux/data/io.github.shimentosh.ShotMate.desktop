@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=ShotMate
+GenericName=Screenshot Tool
+Comment=Capture, mark up and copy screenshots
+Exec=shotmate --settings
+Icon=io.github.shimentosh.ShotMate
+Terminal=false
+Categories=Utility;Graphics;
+Keywords=screenshot;screen capture;annotate;clipboard;
+StartupNotify=false
+Actions=Capture;
+
+[Desktop Action Capture]
+Name=Capture Screenshot
+Exec=shotmate --capture

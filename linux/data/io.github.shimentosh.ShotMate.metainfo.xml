@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.shimentosh.ShotMate</id>
+  <name>ShotMate</name>
+  <summary>Hotkey, select, mark up, paste</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>ShotMate is a tiny screenshot tool that lives in the system tray. Press a hotkey, drag over any part of the screen, add an arrow, a box or a note, and press Enter. The annotated screenshot is on your clipboard, ready to paste.</p>
+    <p>It works on X11 and Wayland, supports multiple monitors and HiDPI displays, and never sends anything over the network.</p>
+  </description>
+  <launchable type="desktop-id">io.github.shimentosh.ShotMate.desktop</launchable>
+  <url type="homepage">https://github.com/shimentosh/ShotMate</url>
+  <url type="bugtracker">https://github.com/shimentosh/ShotMate/issues</url>
+  <content_rating type="oars-1.1" />
+</component>

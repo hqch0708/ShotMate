@@ -1,0 +1,61 @@
+[package]
+name = "shotmate"
+version = "0.1.0"
+edition = "2021"
+description = "Tiny screenshot tool: hotkey, select, mark up, paste"
+license = "MIT"
+repository = "https://github.com/shimentosh/ShotMate"
+publish = false
+
+[lib]
+name = "shotmate"
+path = "src/lib.rs"
+
+[[bin]]
+name = "shotmate"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk4 = { version = "0.9", features = ["v4_10"] }
+pangocairo = "0.20"
+ashpd = { version = "0.11", default-features = false, features = ["async-std"] }
+ksni = { version = "0.3", features = ["blocking"] }
+x11rb = "0.13"
+async-channel = "2"
+futures-util = "0.3"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[package.metadata.deb]
+name = "shotmate"
+maintainer = "shimentosh <noreply@users.noreply.github.com>"
+copyright = "shimentosh"
+license-file = ["../LICENSE", "0"]
+section = "graphics"
+priority = "optional"
+depends = "$auto, libgtk-4-1 (>= 4.10)"
+recommends = "gnome-shell-extension-appindicator | gnome-shell-extension-ubuntu-appindicators"
+extended-description = """\
+ShotMate is a tiny screenshot tool for X11 and Wayland. Press a hotkey, drag over any \
+part of the screen, add an arrow, a box or a note, and press Enter: the annotated \
+screenshot is on your clipboard. It lives in the system tray and never uses the network."""
+assets = [
+  ["target/release/shotmate", "usr/bin/", "755"],
+  ["data/io.github.shimentosh.ShotMate.desktop", "usr/share/applications/", "644"],
+  ["data/io.github.shimentosh.ShotMate.metainfo.xml", "usr/share/metainfo/", "644"],
+  ["data/icons/hicolor/16x16/apps/io.github.shimentosh.ShotMate.png", "usr/share/icons/hicolor/16x16/apps/", "644"],
+  ["data/icons/hicolor/24x24/apps/io.github.shimentosh.ShotMate.png", "usr/share/icons/hicolor/24x24/apps/", "644"],
+  ["data/icons/hicolor/32x32/apps/io.github.shimentosh.ShotMate.png", "usr/share/icons/hicolor/32x32/apps/", "644"],
+  ["data/icons/hicolor/48x48/apps/io.github.shimentosh.ShotMate.png", "usr/share/icons/hicolor/48x48/apps/", "644"],
+  ["data/icons/hicolor/64x64/apps/io.github.shimentosh.ShotMate.png", "usr/share/icons/hicolor/64x64/apps/", "644"],
+  ["data/icons/hicolor/128x128/apps/io.github.shimentosh.ShotMate.png", "usr/share/icons/hicolor/128x128/apps/", "644"],
+  ["data/icons/hicolor/256x256/apps/io.github.shimentosh.ShotMate.png", "usr/share/icons/hicolor/256x256/apps/", "644"],
+  ["data/icons/hicolor/512x512/apps/io.github.shimentosh.ShotMate.png", "usr/share/icons/hicolor/512x512/apps/", "644"],
+]

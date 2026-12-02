@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag like v1.0.1 to build ShotMate.dmg and publish it as a GitHub Release.
+# Push a tag like v1.0.1 to build the macOS DMG, Windows zips and Linux .deb and publish them as a GitHub Release.
 on:
   push:
     tags: ["v*"]
@@ -37,3 +37,40 @@ jobs:
             3. Turn on **Screen Recording** for ShotMate, reopen it, and press **⇧⌘S**.
 
             Requires macOS 15.2 Sequoia or later · Universal (Apple Silicon & Intel)
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Build zips
+        shell: pwsh
+        run: ./windows/build.ps1
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: windows/dist/*.zip
+
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-4-dev libx11-dev pkg-config build-essential
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deb
+      - name: Build .deb
+        working-directory: linux
+        run: |
+          cargo build --release --locked
+          cargo deb --no-build --deb-version "${GITHUB_REF_NAME#v}"
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: linux/target/debian/*.deb

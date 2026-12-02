@@ -1,0 +1,40 @@
+name: Build Windows
+
+on:
+  push:
+    branches: [main]
+    paths: ["windows/**", ".github/workflows/build-windows.yml"]
+  pull_request:
+    paths: ["windows/**", ".github/workflows/build-windows.yml"]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore
+        run: dotnet restore windows/ShotMate.sln
+
+      - name: Build
+        run: dotnet build windows/ShotMate.sln -c Release --no-restore
+
+      - name: Test
+        run: dotnet test windows/ShotMate.sln -c Release --no-build
+
+      - name: Publish win-x64 and win-arm64
+        run: ./windows/build.ps1 -SkipTests
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShotMate-windows
+          path: windows/dist/*.zip
+          if-no-files-found: error

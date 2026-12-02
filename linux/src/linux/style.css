@@ -1,0 +1,125 @@
+window.shotmate-overlay {
+  background: #000;
+}
+
+.sm-toolbar {
+  background: rgba(36, 36, 38, 0.94);
+  color: #f2f2f2;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 11px;
+  padding: 4px;
+}
+
+.sm-toolbar image {
+  color: #f2f2f2;
+}
+
+button.sm-button {
+  padding: 0;
+  min-width: 28px;
+  min-height: 28px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  box-shadow: none;
+  color: #f2f2f2;
+}
+
+button.sm-button:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+button.sm-button.selected {
+  background: #0a84ff;
+}
+
+button.sm-button:disabled {
+  opacity: 0.35;
+}
+
+button.sm-swatch {
+  min-width: 26px;
+  min-height: 26px;
+  border-radius: 13px;
+}
+
+button.sm-primary {
+  min-height: 28px;
+  margin-left: 4px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 7px;
+  background: #0a84ff;
+  box-shadow: none;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+button.sm-primary:hover {
+  background: #3b9dff;
+}
+
+separator.sm-divider {
+  min-width: 1px;
+  min-height: 18px;
+  margin: 5px 4px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+text.sm-text-field {
+  min-height: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0 2px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.08);
+  box-shadow: none;
+  outline: none;
+}
+
+window.shotmate-hud {
+  background: transparent;
+}
+
+.sm-hud {
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: rgba(36, 36, 38, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #f2f2f2;
+  font-weight: 500;
+}
+
+.sm-hud image {
+  color: #34c759;
+}
+
+.sm-keycap {
+  min-width: 20px;
+  min-height: 20px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid alpha(currentColor, 0.18);
+  background: alpha(currentColor, 0.08);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.sm-keycap.recording {
+  background: rgba(10, 132, 255, 0.2);
+  border-color: rgba(10, 132, 255, 0.55);
+}
+
+.sm-message-error {
+  color: #e01b24;
+}
+
+.sm-message-warning {
+  color: #e5a50a;
+}
+
+.sm-message-info {
+  opacity: 0.7;
+}

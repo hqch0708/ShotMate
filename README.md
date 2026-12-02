@@ -49,6 +49,17 @@ It lives in the menu bar, uses under 1 MB on disk, never uploads anything and ha
 
 > ShotMate isn't notarized by Apple yet, which is why macOS asks you to confirm the first launch. You can also [build it yourself](#build-from-source) from the source code.
 
+### Windows and Ubuntu
+
+Native ports live in this repository, each written with the platform's own stack:
+
+| Platform | Stack | Default shortcut | Docs |
+| --- | --- | --- | --- |
+| Windows 10/11 (x64, ARM64) | C# / WPF on .NET 8 | **Ctrl+Shift+S** | [windows/README.md](windows/README.md) |
+| Ubuntu 24.04+ (X11 and Wayland) | Rust / GTK4 | **Ctrl+Shift+A** | [linux/README.md](linux/README.md) |
+
+Release builds (`ShotMate-win-*.zip`, `shotmate_*.deb`) are attached to each [GitHub Release](https://github.com/shimentosh/ShotMate/releases/latest). The Windows and Linux versions have not been tested on real hardware as widely as the macOS one, so please [report any issue](https://github.com/shimentosh/ShotMate/issues).
+
 ## How to use
 
 | Action | Shortcut |
@@ -131,7 +142,7 @@ With ad-hoc signing, macOS treats each rebuild as a new app, so Screen Recording
 
 ### Releasing
 
-Push a version tag and GitHub Actions builds a universal DMG and attaches it to a GitHub Release:
+Push a version tag and GitHub Actions builds a universal DMG, the Windows zips and the Ubuntu `.deb`, and attaches them to a GitHub Release:
 
 ```sh
 git tag v1.0.1 && git push origin v1.0.1
@@ -147,6 +158,8 @@ git tag v1.0.1 && git push origin v1.0.1
 | `Annotation/` | Pen, arrow, rectangle and text tools and the drawing canvas |
 | `Clipboard/` | Pasteboard (PNG with on-demand TIFF) and PNG saving |
 | `MenuBar/`, `Settings/` | SwiftUI popover, settings and Launch at Login (`SMAppService`) |
+| `windows/` | Native Windows version (C# / WPF), see its README |
+| `linux/` | Native Ubuntu/Linux version (Rust / GTK4), see its README |
 | `docs/` | The [website](https://shimentosh.github.io/ShotMate/) (GitHub Pages) |
 
 ## Contributing
