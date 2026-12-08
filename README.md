@@ -66,7 +66,8 @@ Release builds (`ShotMate-win-*.zip`, `shotmate_*.deb`) are attached to each [Gi
 | --- | --- |
 | Start a capture | **⇧⌘S** (customizable) or menu bar icon › Capture Screenshot |
 | Select an area | Drag. Click without dragging to capture the whole display. |
-| Move / resize the selection | Drag inside it / drag an edge or handle. **← → ↑ ↓** nudge (⇧ for 10 pt). |
+| Move / resize the selection | Drag inside it (**⌘**-drag while a tool is active) / drag an edge or handle. **← → ↑ ↓** nudge (⇧ for 10 pt). Drag outside it to start a new selection. |
+| Edit a mark | Drag a mark to move it (with no tool active). Drag the dot in the middle of a selected mark to move it (any tool), or the corner and end dots of a box or arrow to reshape it. **Delete** removes it. |
 | Pen · Arrow · Rectangle · Text | **P** · **A** · **R** · **T** (press again to switch back to move) |
 | Undo | **⌘Z** |
 | Copy & finish | **Enter**, or double-click the selection. **⌘C** always copies. |

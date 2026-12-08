@@ -9,6 +9,19 @@ struct TextAnnotation: Annotation {
 
     var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
+    var bounds: CGRect {
+        let size = (text as NSString).size(withAttributes: [.font: Self.font(for: style)])
+        return CGRect(origin: origin, size: CGSize(width: ceil(size.width), height: ceil(size.height)))
+    }
+
+    func hit(_ point: CGPoint, tolerance: CGFloat) -> Bool {
+        bounds.insetBy(dx: -tolerance, dy: -tolerance).contains(point)
+    }
+
+    func translated(by delta: CGSize) -> Annotation {
+        TextAnnotation(text: text, origin: CGPoint(x: origin.x + delta.width, y: origin.y + delta.height), style: style)
+    }
+
     static func font(for style: AnnotationStyle) -> NSFont {
         .systemFont(ofSize: style.fontSize, weight: .semibold)
     }

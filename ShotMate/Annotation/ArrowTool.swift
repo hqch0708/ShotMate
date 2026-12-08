@@ -2,11 +2,38 @@ import AppKit
 
 /// Straight arrow with a solid head that scales with the line weight.
 struct ArrowAnnotation: Annotation {
-    let start: CGPoint
+    var start: CGPoint
     var end: CGPoint
     let style: AnnotationStyle
 
     var isEmpty: Bool { hypot(end.x - start.x, end.y - start.y) < 4 }
+
+    var bounds: CGRect {
+        let pad = style.lineWidth * 3.5 + 6
+        return CGRect(x: min(start.x, end.x), y: min(start.y, end.y), width: abs(end.x - start.x), height: abs(end.y - start.y))
+            .insetBy(dx: -pad / 2, dy: -pad / 2)
+    }
+
+    var handles: [CGPoint] { [start, end] }
+
+    var moveHandle: CGPoint? { CGPoint(x: (start.x + end.x) / 2, y: (start.y + end.y) / 2) }
+
+    func hit(_ point: CGPoint, tolerance: CGFloat) -> Bool {
+        distance(from: point, toSegment: start, end) <= tolerance + max(style.lineWidth, 8) / 2
+    }
+
+    func translated(by delta: CGSize) -> Annotation {
+        var copy = self
+        copy.start = CGPoint(x: start.x + delta.width, y: start.y + delta.height)
+        copy.end = CGPoint(x: end.x + delta.width, y: end.y + delta.height)
+        return copy
+    }
+
+    func moving(handle index: Int, to point: CGPoint) -> Annotation {
+        var copy = self
+        if index == 0 { copy.start = point } else { copy.end = point }
+        return copy
+    }
 
     func draw(in context: CGContext) {
         let dx = end.x - start.x

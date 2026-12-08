@@ -77,8 +77,8 @@ pub struct SelectionManager {
 
 impl SelectionManager {
     pub const MINIMUM_SIZE: f64 = 4.0;
-    const HANDLE_HIT_RADIUS: f64 = 9.0;
-    const EDGE_HIT_TOLERANCE: f64 = 4.0;
+    const HANDLE_HIT_RADIUS: f64 = 12.0;
+    const EDGE_HIT_TOLERANCE: f64 = 6.0;
 
     pub fn new(bounds: Rect) -> Self {
         Self { bounds, rect: None }

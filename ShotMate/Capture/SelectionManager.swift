@@ -46,8 +46,8 @@ struct SelectionManager {
     private(set) var rect: CGRect?
 
     static let minimumSize: CGFloat = 4
-    private static let handleHitRadius: CGFloat = 9
-    private static let edgeHitTolerance: CGFloat = 4
+    private static let handleHitRadius: CGFloat = 12
+    private static let edgeHitTolerance: CGFloat = 6
 
     init(bounds: CGRect) {
         self.bounds = bounds

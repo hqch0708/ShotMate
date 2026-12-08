@@ -2,7 +2,7 @@ import AppKit
 
 /// Rectangular outline dragged from one corner to the other.
 struct RectangleAnnotation: Annotation {
-    let start: CGPoint
+    var start: CGPoint
     var end: CGPoint
     let style: AnnotationStyle
 
@@ -11,6 +11,36 @@ struct RectangleAnnotation: Annotation {
     }
 
     var isEmpty: Bool { rect.width < 3 && rect.height < 3 }
+
+    var bounds: CGRect { rect.insetBy(dx: -style.lineWidth / 2, dy: -style.lineWidth / 2) }
+
+    var handles: [CGPoint] {
+        let r = rect
+        return [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY),
+                CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)]
+    }
+
+    var moveHandle: CGPoint? { CGPoint(x: rect.midX, y: rect.minY) }
+
+    func hit(_ point: CGPoint, tolerance: CGFloat) -> Bool {
+        let reach = tolerance + style.lineWidth / 2
+        return rect.insetBy(dx: -reach, dy: -reach).contains(point) && !rect.insetBy(dx: reach, dy: reach).contains(point)
+    }
+
+    func translated(by delta: CGSize) -> Annotation {
+        var copy = self
+        copy.start = CGPoint(x: start.x + delta.width, y: start.y + delta.height)
+        copy.end = CGPoint(x: end.x + delta.width, y: end.y + delta.height)
+        return copy
+    }
+
+    /// Dragging a corner keeps the opposite corner fixed.
+    func moving(handle index: Int, to point: CGPoint) -> Annotation {
+        var copy = self
+        copy.start = handles[(index + 2) % 4]
+        copy.end = point
+        return copy
+    }
 
     func draw(in context: CGContext) {
         context.saveGState()

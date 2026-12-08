@@ -9,6 +9,29 @@ protocol Annotation {
     func draw(in context: CGContext)
     /// Annotations that are too small to be intentional (a stray click) are discarded.
     var isEmpty: Bool { get }
+    /// Rect enclosing the visible mark, used for the selection outline.
+    var bounds: CGRect { get }
+    /// Points the user can drag to reshape the mark (empty when it can only be moved).
+    var handles: [CGPoint] { get }
+    /// Point on the mark that drags the whole mark around.
+    var moveHandle: CGPoint? { get }
+    func hit(_ point: CGPoint, tolerance: CGFloat) -> Bool
+    func translated(by delta: CGSize) -> Annotation
+    func moving(handle index: Int, to point: CGPoint) -> Annotation
+}
+
+extension Annotation {
+    var handles: [CGPoint] { [] }
+    var moveHandle: CGPoint? { nil }
+    func moving(handle index: Int, to point: CGPoint) -> Annotation { self }
+}
+
+func distance(from point: CGPoint, toSegment a: CGPoint, _ b: CGPoint) -> CGFloat {
+    let dx = b.x - a.x, dy = b.y - a.y
+    let lengthSquared = dx * dx + dy * dy
+    guard lengthSquared > 0 else { return hypot(point.x - a.x, point.y - a.y) }
+    let t = min(max(((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSquared, 0), 1)
+    return hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy))
 }
 
 struct AnnotationStyle {

@@ -31,7 +31,7 @@ internal enum CaptureOutput
 /// </summary>
 internal sealed class CaptureOverlayWindow : Window
 {
-    private enum DragMode { None, Creating, Moving, Resizing, Annotating }
+    private enum DragMode { None, Creating, Moving, Resizing, Annotating, MovingAnnotation, ReshapingAnnotation }
 
     private readonly CaptureCoordinator coordinator;
     private readonly AnnotationToolState toolState;
@@ -52,6 +52,10 @@ internal sealed class CaptureOverlayWindow : Window
     private PointD dragMouse;
     private RectD dragStartRect;
     private SelectionHandle dragHandle;
+    private RectD? dragPreviousSelection;
+    private int dragAnnotationIndex;
+    private int dragAnnotationHandle;
+    private Annotation? dragAnnotationStart;
 
     public CaptureOverlayWindow(MonitorInfo monitor, CaptureCoordinator coordinator, AnnotationToolState toolState)
     {
@@ -228,6 +232,22 @@ internal sealed class CaptureOverlayWindow : Window
 
         if (selection.Rect is { } rect)
         {
+            if (document.SelectedIndex is { } selected && document.HandleAt(point) is { } annotationHandle)
+            {
+                dragMode = DragMode.ReshapingAnnotation;
+                dragAnnotationIndex = selected;
+                dragAnnotationHandle = annotationHandle;
+                dragAnnotationStart = document.Annotations[selected];
+                BeginDrag();
+                return;
+            }
+
+            if (document.SelectedIndex is { } selectedForMove && document.IsOnMoveHandle(point))
+            {
+                BeginMovingAnnotation(selectedForMove, point);
+                return;
+            }
+
             if (selection.HandleAt(point) is { } handle)
             {
                 dragMode = DragMode.Resizing;
@@ -235,6 +255,25 @@ internal sealed class CaptureOverlayWindow : Window
                 dragStartRect = rect;
                 dragMouse = point;
                 BeginDrag();
+                return;
+            }
+
+            if (toolState.Tool is null && rect.Contains(point) && document.HitAnnotation(point) is { } hit)
+            {
+                document.Select(hit);
+                annotationLayer.Invalidate();
+                BeginMovingAnnotation(hit, point);
+                return;
+            }
+
+            // Ctrl-drag moves the selection even while an annotation tool is active.
+            if (toolState.Tool is not null && Keyboard.Modifiers.HasFlag(ModifierKeys.Control) && rect.Contains(point))
+            {
+                dragMode = DragMode.Moving;
+                dragStartRect = rect;
+                dragMouse = point;
+                BeginDrag();
+                root.Cursor = Cursors.SizeAll;
                 return;
             }
 
@@ -255,6 +294,8 @@ internal sealed class CaptureOverlayWindow : Window
 
             if (toolState.Tool is null && rect.Contains(point))
             {
+                document.Select(null);
+                annotationLayer.Invalidate();
                 if (e.ClickCount == 2)
                 {
                     coordinator.Finish(CaptureOutput.Primary, this);
@@ -267,17 +308,26 @@ internal sealed class CaptureOverlayWindow : Window
                 root.Cursor = Cursors.SizeAll;
                 return;
             }
-
-            // Starting a new selection would throw away the marks already made.
-            if (document.HasAnnotations) return;
         }
 
         if (!coordinator.OverlayWillBeginSelection(this)) return;
+        // Marks already made are kept; a stray click outside restores the previous selection.
+        dragPreviousSelection = document.HasAnnotations ? selection.Rect : null;
         selection.Clear();
         dragMode = DragMode.Creating;
         dragAnchor = point;
         BeginDrag();
         RefreshChrome();
+    }
+
+    private void BeginMovingAnnotation(int index, PointD point)
+    {
+        dragMode = DragMode.MovingAnnotation;
+        dragAnnotationIndex = index;
+        dragAnnotationStart = document.Annotations[index];
+        dragMouse = point;
+        BeginDrag();
+        root.Cursor = Cursors.SizeAll;
     }
 
     private void BeginDrag()
@@ -306,6 +356,14 @@ internal sealed class CaptureOverlayWindow : Window
                 document.Update(point);
                 annotationLayer.Invalidate();
                 return;
+            case DragMode.MovingAnnotation when dragAnnotationStart is { } start:
+                document.Replace(dragAnnotationIndex, start.Translated(new SizeD(point.X - dragMouse.X, point.Y - dragMouse.Y)));
+                annotationLayer.Invalidate();
+                return;
+            case DragMode.ReshapingAnnotation when dragAnnotationStart is { } start:
+                document.Replace(dragAnnotationIndex, start.MovingHandle(dragAnnotationHandle, point));
+                annotationLayer.Invalidate();
+                return;
             default:
                 UpdateCursor(point);
                 return;
@@ -324,16 +382,15 @@ internal sealed class CaptureOverlayWindow : Window
         var mode = dragMode;
         if (mode == DragMode.None) return;
         dragMode = DragMode.None;
+        dragAnnotationStart = null;
         if (root.IsMouseCaptured) root.ReleaseMouseCapture();
 
         switch (mode)
         {
             case DragMode.Creating:
-                // A click without a drag selects the whole monitor.
-                if (selection.Rect is not { Width: >= SelectionManager.MinimumSize, Height: >= SelectionManager.MinimumSize })
-                {
-                    selection.Set(selection.Bounds);
-                }
+                // A click without a drag selects the whole monitor, unless that would discard a selection with marks.
+                selection.FinishCreating(dragPreviousSelection);
+                dragPreviousSelection = null;
                 break;
             case DragMode.Annotating:
                 document.End();
@@ -393,6 +450,11 @@ internal sealed class CaptureOverlayWindow : Window
                 break;
             case Key.Return:
                 if (HasSelection) coordinator.Finish(CaptureOutput.Primary, this);
+                break;
+            case Key.Delete or Key.Back:
+                document.DeleteSelected();
+                toolState.CanUndo = document.HasAnnotations;
+                annotationLayer.Invalidate();
                 break;
             case Key.Left or Key.Right or Key.Up or Key.Down:
                 NudgeSelection(key, modifiers.HasFlag(ModifierKeys.Shift) ? 10 : 1);
@@ -538,7 +600,8 @@ internal sealed class CaptureOverlayWindow : Window
         overlayCanvas.Children.Remove(box);
         Keyboard.Focus(this);
 
-        document.Add(new TextAnnotation(text, origin, style));
+        var size = AnnotationDrawing.MeasureText(text, style, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        document.Add(new TextAnnotation(text, origin, style, size));
         toolState.CanUndo = document.HasAnnotations;
         annotationLayer.Invalidate();
     }
@@ -575,9 +638,12 @@ internal sealed class CaptureOverlayWindow : Window
         if (toolbar is { IsVisible: true, IsMouseOver: true }) return Cursors.Arrow;
         if (textBox is not null && textBox.IsMouseOver) return Cursors.IBeam;
         if (selection.Rect is not { } rect) return Cursors.Cross;
+        if (document.HandleAt(point) is not null) return Cursors.Cross;
+        if (document.IsOnMoveHandle(point)) return Cursors.Hand;
         if (selection.HandleAt(point) is { } handle) return ResizeCursor(handle);
         if (rect.Contains(point))
         {
+            if (toolState.Tool is null && document.HitAnnotation(point) is not null) return Cursors.Hand;
             return toolState.Tool switch
             {
                 AnnotationTool.Text => Cursors.IBeam,

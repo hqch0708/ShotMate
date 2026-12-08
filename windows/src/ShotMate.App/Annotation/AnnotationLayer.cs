@@ -44,6 +44,22 @@ internal sealed class AnnotationLayer : FrameworkElement
         {
             AnnotationDrawing.Draw(context, inProgress, pixelsPerDip);
         }
+        if (document.Selected is { } selected && document.InProgress is null)
+        {
+            DrawHandles(context, selected);
+        }
         context.Pop();
+    }
+
+    /// <summary>Editing aid only: drawn here on the live overlay, never by the exporter.</summary>
+    private static void DrawHandles(DrawingContext context, Annotation annotation)
+    {
+        var pen = new Pen(new SolidColorBrush(Color.FromArgb(0x66, 0, 0, 0)), 1);
+        pen.Freeze();
+        var points = annotation.MoveHandle is { } move ? annotation.Handles.Append(move) : annotation.Handles;
+        foreach (var point in points)
+        {
+            context.DrawEllipse(Brushes.White, pen, AnnotationDrawing.ToPoint(point), 4, 4);
+        }
     }
 }

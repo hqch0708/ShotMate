@@ -39,6 +39,19 @@ internal static class AnnotationDrawing
         }
     }
 
+    public static SizeD MeasureText(string text, AnnotationStyle style, double pixelsPerDip)
+    {
+        var formatted = new FormattedText(
+            text,
+            CultureInfo.CurrentUICulture,
+            FlowDirection.LeftToRight,
+            TextTypeface,
+            style.FontSize,
+            Brushes.Black,
+            pixelsPerDip);
+        return new SizeD(Math.Ceiling(formatted.Width), Math.Ceiling(formatted.Height));
+    }
+
     private static Pen RoundPen(Brush brush, double width)
     {
         var pen = new Pen(brush, width)

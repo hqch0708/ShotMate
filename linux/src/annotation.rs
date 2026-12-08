@@ -4,7 +4,7 @@
 //! Annotations live in the overlay's coordinate space (points, top-left origin), so the
 //! same drawing code renders both the live preview and the full-resolution export.
 
-use crate::geometry::{Point, Rect};
+use crate::geometry::{Point, Rect, Size};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -183,6 +183,121 @@ impl Annotation {
     }
 }
 
+/// How far from a mark a click still counts as touching it.
+pub const HIT_TOLERANCE: f64 = 8.0;
+/// Hit radius of the dots shown on a selected mark.
+pub const HANDLE_HIT_RADIUS: f64 = 10.0;
+
+fn distance_to_segment(p: Point, a: Point, b: Point) -> f64 {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let length_squared = dx * dx + dy * dy;
+    if length_squared == 0.0 {
+        return p.distance(a);
+    }
+    let t = (((p.x - a.x) * dx + (p.y - a.y) * dy) / length_squared).clamp(0.0, 1.0);
+    p.distance(Point::new(a.x + t * dx, a.y + t * dy))
+}
+
+fn offset(p: Point, delta: Size) -> Point {
+    Point::new(p.x + delta.width, p.y + delta.height)
+}
+
+fn inset(rect: &Rect, d: f64) -> Rect {
+    Rect::new(rect.x + d, rect.y + d, rect.width - 2.0 * d, rect.height - 2.0 * d)
+}
+
+fn contains_rect(rect: &Rect, p: Point) -> bool {
+    rect.width > 0.0 && rect.height > 0.0 && rect.contains(p)
+}
+
+impl Annotation {
+    /// Approximate box of a text mark; the real glyph metrics live in the UI crate.
+    fn text_bounds(text: &str, origin: Point, style: &AnnotationStyle) -> Rect {
+        Rect::new(origin.x, origin.y, text.chars().count() as f64 * style.font_size * 0.6, style.font_size * 1.25)
+    }
+
+    /// Points the user can drag to reshape the mark (empty when it can only be moved).
+    pub fn handles(&self) -> Vec<Point> {
+        match self {
+            Self::Arrow { start, end, .. } => vec![*start, *end],
+            Self::Rectangle { start, end, .. } => {
+                let r = Rect::from_corners(*start, *end);
+                vec![
+                    Point::new(r.min_x(), r.min_y()),
+                    Point::new(r.max_x(), r.min_y()),
+                    Point::new(r.max_x(), r.max_y()),
+                    Point::new(r.min_x(), r.max_y()),
+                ]
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// Point that drags the whole mark around.
+    pub fn move_handle(&self) -> Option<Point> {
+        match self {
+            Self::Pen { points, .. } => points.get(points.len() / 2).copied(),
+            Self::Arrow { start, end, .. } => Some(Point::new((start.x + end.x) / 2.0, (start.y + end.y) / 2.0)),
+            Self::Rectangle { start, end, .. } => {
+                let r = Rect::from_corners(*start, *end);
+                Some(Point::new(r.mid_x(), r.min_y()))
+            }
+            Self::Text { .. } => None,
+        }
+    }
+
+    pub fn hit(&self, p: Point, tolerance: f64) -> bool {
+        match self {
+            Self::Pen { points, style } => {
+                let reach = tolerance + style.line_width / 2.0;
+                match points.as_slice() {
+                    [] => false,
+                    [only] => only.distance(p) <= reach,
+                    _ => points.windows(2).any(|w| distance_to_segment(p, w[0], w[1]) <= reach),
+                }
+            }
+            Self::Arrow { start, end, style } => distance_to_segment(p, *start, *end) <= tolerance + style.line_width.max(8.0) / 2.0,
+            Self::Rectangle { start, end, style } => {
+                let r = Rect::from_corners(*start, *end);
+                let reach = tolerance + style.line_width / 2.0;
+                contains_rect(&inset(&r, -reach), p) && !contains_rect(&inset(&r, reach), p)
+            }
+            Self::Text { text, origin, style } => {
+                contains_rect(&inset(&Self::text_bounds(text, *origin, style), -tolerance), p)
+            }
+        }
+    }
+
+    pub fn translated(&self, delta: Size) -> Annotation {
+        match self {
+            Self::Pen { points, style } => Self::Pen { points: points.iter().map(|&p| offset(p, delta)).collect(), style: *style },
+            Self::Arrow { start, end, style } => Self::Arrow { start: offset(*start, delta), end: offset(*end, delta), style: *style },
+            Self::Rectangle { start, end, style } => {
+                Self::Rectangle { start: offset(*start, delta), end: offset(*end, delta), style: *style }
+            }
+            Self::Text { text, origin, style } => Self::Text { text: text.clone(), origin: offset(*origin, delta), style: *style },
+        }
+    }
+
+    /// Dragging a rectangle corner keeps the opposite corner fixed.
+    pub fn with_handle_moved(&self, index: usize, to: Point) -> Annotation {
+        match self {
+            Self::Arrow { start, end, style } => {
+                if index == 0 {
+                    Self::Arrow { start: to, end: *end, style: *style }
+                } else {
+                    Self::Arrow { start: *start, end: to, style: *style }
+                }
+            }
+            Self::Rectangle { style, .. } => {
+                let handles = self.handles();
+                Self::Rectangle { start: handles[(index + 2) % 4], end: to, style: *style }
+            }
+            _ => self.clone(),
+        }
+    }
+}
+
 /// Minimum distance between successive pen samples.
 pub const PEN_MIN_DISTANCE: f64 = 0.75;
 
@@ -268,6 +383,7 @@ pub fn rectangle_rect(start: Point, end: Point) -> Rect {
 pub struct AnnotationCanvas {
     annotations: Vec<Annotation>,
     in_progress: Option<Annotation>,
+    selected: Option<usize>,
 }
 
 impl AnnotationCanvas {
@@ -283,7 +399,50 @@ impl AnnotationCanvas {
         !self.annotations.is_empty()
     }
 
+    pub fn selected(&self) -> Option<usize> {
+        self.selected
+    }
+
+    pub fn select(&mut self, index: Option<usize>) {
+        self.selected = index.filter(|&i| i < self.annotations.len());
+    }
+
+    /// Topmost mark within reach of `point`.
+    pub fn hit_annotation(&self, point: Point) -> Option<usize> {
+        (0..self.annotations.len()).rev().find(|&i| self.annotations[i].hit(point, HIT_TOLERANCE))
+    }
+
+    /// Index of the reshape dot of the selected mark under `point`.
+    pub fn handle_at(&self, point: Point) -> Option<usize> {
+        let annotation = self.annotations.get(self.selected?)?;
+        annotation.handles().iter().position(|h| h.distance(point) <= HANDLE_HIT_RADIUS)
+    }
+
+    pub fn is_on_move_handle(&self, point: Point) -> bool {
+        self.selected
+            .and_then(|i| self.annotations.get(i))
+            .and_then(Annotation::move_handle)
+            .is_some_and(|h| h.distance(point) <= HANDLE_HIT_RADIUS)
+    }
+
+    pub fn replace(&mut self, index: usize, annotation: Annotation) {
+        if let Some(slot) = self.annotations.get_mut(index) {
+            *slot = annotation;
+        }
+    }
+
+    pub fn delete_selected(&mut self) -> bool {
+        match self.selected.take() {
+            Some(i) if i < self.annotations.len() => {
+                self.annotations.remove(i);
+                true
+            }
+            _ => false,
+        }
+    }
+
     pub fn begin(&mut self, tool: AnnotationTool, at: Point, style: AnnotationStyle) {
+        self.selected = None;
         self.in_progress = match tool {
             AnnotationTool::Pen => Some(Annotation::Pen { points: vec![at], style }),
             AnnotationTool::Arrow => Some(Annotation::Arrow { start: at, end: at, style }),
@@ -304,6 +463,7 @@ impl AnnotationCanvas {
         if let Some(annotation) = self.in_progress.take() {
             if !annotation.is_empty() {
                 self.annotations.push(annotation);
+                self.selected = Some(self.annotations.len() - 1);
             }
         }
     }
@@ -311,10 +471,12 @@ impl AnnotationCanvas {
     pub fn add(&mut self, annotation: Annotation) {
         if !annotation.is_empty() {
             self.annotations.push(annotation);
+            self.selected = Some(self.annotations.len() - 1);
         }
     }
 
     pub fn undo(&mut self) -> bool {
+        self.selected = None;
         self.annotations.pop().is_some()
     }
 }
@@ -444,6 +606,52 @@ mod tests {
         assert_eq!(canvas.annotations().len(), 1);
         assert!(canvas.undo());
         assert!(!canvas.undo());
+    }
+
+    #[test]
+    fn rectangle_is_hit_on_its_stroke_only_and_reshapes_from_a_corner() {
+        let rect = Annotation::Rectangle { start: Point::new(10.0, 10.0), end: Point::new(110.0, 60.0), style: style() };
+        assert!(rect.hit(Point::new(60.0, 14.0), HIT_TOLERANCE));
+        assert!(rect.hit(Point::new(10.0, 40.0), HIT_TOLERANCE));
+        assert!(!rect.hit(Point::new(60.0, 35.0), HIT_TOLERANCE));
+        assert!(!rect.hit(Point::new(200.0, 35.0), HIT_TOLERANCE));
+        assert_eq!(rect.move_handle(), Some(Point::new(60.0, 10.0)));
+
+        // Dragging the bottom-right corner keeps the top-left one fixed.
+        let Annotation::Rectangle { start, end, .. } = rect.with_handle_moved(2, Point::new(150.0, 90.0)) else { panic!() };
+        assert_eq!((start, end), (Point::new(10.0, 10.0), Point::new(150.0, 90.0)));
+    }
+
+    #[test]
+    fn arrow_and_pen_move_and_hit_along_their_path() {
+        let arrow = Annotation::Arrow { start: Point::new(0.0, 0.0), end: Point::new(100.0, 0.0), style: style() };
+        assert!(arrow.hit(Point::new(50.0, 7.0), HIT_TOLERANCE));
+        assert!(!arrow.hit(Point::new(50.0, 20.0), HIT_TOLERANCE));
+        assert_eq!(arrow.move_handle(), Some(Point::new(50.0, 0.0)));
+        let moved = arrow.translated(Size::new(10.0, 5.0));
+        assert_eq!(moved.handles(), vec![Point::new(10.0, 5.0), Point::new(110.0, 5.0)]);
+
+        let pen = Annotation::Pen { points: vec![Point::new(0.0, 0.0), Point::new(10.0, 0.0), Point::new(20.0, 0.0)], style: style() };
+        assert_eq!(pen.move_handle(), Some(Point::new(10.0, 0.0)));
+        assert!(pen.hit(Point::new(15.0, 6.0), HIT_TOLERANCE));
+    }
+
+    #[test]
+    fn canvas_selects_the_latest_mark_and_edits_it() {
+        let mut canvas = AnnotationCanvas::default();
+        canvas.begin(AnnotationTool::Rectangle, Point::new(10.0, 10.0), style());
+        canvas.update(Point::new(110.0, 60.0));
+        canvas.end();
+        assert_eq!(canvas.selected(), Some(0));
+        assert_eq!(canvas.handle_at(Point::new(111.0, 61.0)), Some(2));
+        assert!(canvas.is_on_move_handle(Point::new(60.0, 12.0)));
+        assert_eq!(canvas.hit_annotation(Point::new(60.0, 10.0)), Some(0));
+
+        canvas.select(None);
+        assert_eq!(canvas.handle_at(Point::new(111.0, 61.0)), None);
+        canvas.select(Some(0));
+        assert!(canvas.delete_selected());
+        assert!(!canvas.has_annotations());
     }
 
     #[test]

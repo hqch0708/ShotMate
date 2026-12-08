@@ -5,6 +5,19 @@ public readonly record struct PointD(double X, double Y)
     public static readonly PointD Zero = new(0, 0);
 
     public double DistanceTo(PointD other) => Math.Sqrt((X - other.X) * (X - other.X) + (Y - other.Y) * (Y - other.Y));
+
+    public PointD Offset(SizeD delta) => new(X + delta.Width, Y + delta.Height);
+
+    /// <summary>Shortest distance from this point to the segment <paramref name="a"/>–<paramref name="b"/>.</summary>
+    public double DistanceToSegment(PointD a, PointD b)
+    {
+        var dx = b.X - a.X;
+        var dy = b.Y - a.Y;
+        var lengthSquared = dx * dx + dy * dy;
+        if (lengthSquared <= 0) return DistanceTo(a);
+        var t = Math.Min(Math.Max(((X - a.X) * dx + (Y - a.Y) * dy) / lengthSquared, 0), 1);
+        return DistanceTo(new PointD(a.X + t * dx, a.Y + t * dy));
+    }
 }
 
 public readonly record struct SizeD(double Width, double Height);
@@ -36,6 +49,13 @@ public readonly record struct RectD(double X, double Y, double Width, double Hei
     }
 
     public RectD OffsetBy(double dx, double dy) => new(X + dx, Y + dy, Width, Height);
+
+    /// <summary>Grows every edge outwards by <paramref name="amount"/>.</summary>
+    public RectD Inflated(double amount) => new(X - amount, Y - amount, Width + amount * 2, Height + amount * 2);
+
+    /// <summary>Shrinks every edge inwards by <paramref name="amount"/>; null when nothing would be left.</summary>
+    public RectD? Inset(double amount) =>
+        Width - amount * 2 < 0 || Height - amount * 2 < 0 ? null : new RectD(X + amount, Y + amount, Width - amount * 2, Height - amount * 2);
 
     /// <summary>Overlap of two standardized rectangles, or null when they are disjoint.</summary>
     public RectD? Intersection(RectD other)

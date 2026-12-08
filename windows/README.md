@@ -12,7 +12,8 @@ Run `ShotMate.exe`. It lives in the notification area (tray); click the icon for
 | --- | --- |
 | Start a capture | **Ctrl+Shift+S** (customizable) or tray icon › Capture Screenshot |
 | Select an area | Drag. Click without dragging to capture the whole monitor. |
-| Move / resize the selection | Drag inside it / drag an edge or handle. **← → ↑ ↓** nudge (Shift for 10 px). |
+| Move / resize the selection | Drag inside it (**Ctrl**-drag while a tool is active) / drag an edge or handle. **← → ↑ ↓** nudge (Shift for 10 px). Drag outside it to start a new selection. |
+| Edit a mark | Drag a mark to move it (with no tool active). Drag the dot in the middle of a selected mark to move it (any tool), or the corner and end dots of a box or arrow to reshape it. **Delete** removes it. |
 | Pen · Arrow · Rectangle · Text | **P** · **A** · **R** · **T** (press again to switch back to move) |
 | Undo | **Ctrl+Z** |
 | Finish with the After Capture action | **Enter**, or double-click the selection |

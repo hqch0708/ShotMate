@@ -93,7 +93,37 @@ public class SelectionManagerTests
         Assert.Equal(SelectionHandle.Right, manager.HandleAt(new PointD(303, 140)));
         Assert.Equal(SelectionHandle.Top, manager.HandleAt(new PointD(160, 98)));
         Assert.Equal(SelectionHandle.Bottom, manager.HandleAt(new PointD(250, 203)));
-        Assert.Null(manager.HandleAt(new PointD(110, 150)));
+        Assert.Null(manager.HandleAt(new PointD(115, 150)));
+    }
+
+    [Fact]
+    public void HandleAt_UsesGenerousHitSizes()
+    {
+        var manager = Create();
+        manager.Set(new RectD(100, 100, 200, 100));
+
+        Assert.Equal(SelectionHandle.TopLeft, manager.HandleAt(new PointD(110, 106))); // within 12 of the corner
+        Assert.Equal(SelectionHandle.Left, manager.HandleAt(new PointD(106, 130)));
+        Assert.Null(manager.HandleAt(new PointD(107, 130)));
+    }
+
+    [Fact]
+    public void FinishCreating_StrayClickRestoresPreviousSelectionOrSelectsEverything()
+    {
+        var manager = Create();
+        var previous = new RectD(100, 100, 200, 100);
+
+        manager.Set(new RectD(50, 50, 2, 2));
+        manager.FinishCreating(previous);
+        Assert.Equal(previous, manager.Rect);
+
+        manager.Set(new RectD(50, 50, 2, 2));
+        manager.FinishCreating(null);
+        Assert.Equal(manager.Bounds, manager.Rect);
+
+        manager.Set(new RectD(50, 50, 40, 30));
+        manager.FinishCreating(previous);
+        Assert.Equal(new RectD(50, 50, 40, 30), manager.Rect);
     }
 
     [Fact]

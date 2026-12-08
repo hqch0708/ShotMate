@@ -21,13 +21,16 @@ const TEXT_INSET_X: f64 = 3.0;
 /// Vertical distance from the text field's top to its text line (border).
 const TEXT_INSET_Y: f64 = 1.0;
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum DragMode {
     None,
-    Creating { anchor: Point },
+    /// `previous` is the selection to restore when a stray click would otherwise discard marks.
+    Creating { anchor: Point, previous: Option<Rect> },
     Moving { start: Rect, mouse: Point },
     Resizing { handle: SelectionHandle, start: Rect, mouse: Point },
     Annotating,
+    MovingAnnotation { index: usize, start: Annotation, mouse: Point },
+    ReshapingAnnotation { index: usize, handle: usize, start: Annotation },
 }
 
 struct TextEdit {
@@ -233,10 +236,11 @@ impl Overlay {
         drag.set_button(gdk::BUTTON_PRIMARY);
         drag.connect_drag_begin({
             let weak = weak.clone();
-            move |_, x, y| {
+            move |gesture, x, y| {
                 if let Some(this) = weak.upgrade() {
                     this.st.borrow_mut().drag_start = Point::new(x, y);
-                    this.mouse_down(Point::new(x, y));
+                    let ctrl = gesture.current_event_state().contains(gdk::ModifierType::CONTROL_MASK);
+                    this.mouse_down(Point::new(x, y), ctrl);
                 }
             }
         });
@@ -310,7 +314,7 @@ impl Overlay {
 
     // MARK: - Mouse
 
-    fn mouse_down(self: &Rc<Self>, point: Point) {
+    fn mouse_down(self: &Rc<Self>, point: Point, ctrl: bool) {
         let (limit_time, limit_distance) = double_click_limits();
         let is_double = {
             let mut st = self.st.borrow_mut();
@@ -325,12 +329,13 @@ impl Overlay {
         }
 
         enum Action {
+            ReshapeAnnotation(usize, usize, Annotation),
+            MoveAnnotation(usize, Annotation),
             Resize(SelectionHandle, Rect),
             Annotate(AnnotationTool),
             EditText,
             Finish,
             Move(Rect),
-            Ignore,
             NewSelection,
         }
 
@@ -339,15 +344,21 @@ impl Overlay {
             let st = self.st.borrow();
             match st.selection.rect() {
                 Some(rect) => {
-                    if let Some(handle) = st.selection.handle_at(point) {
+                    let selected = st.canvas.selected().and_then(|i| st.canvas.annotations().get(i).map(|a| (i, a.clone())));
+                    if let (Some((index, annotation)), Some(handle)) = (&selected, st.canvas.handle_at(point)) {
+                        Action::ReshapeAnnotation(*index, handle, annotation.clone())
+                    } else if let (Some((index, annotation)), true) = (&selected, st.canvas.is_on_move_handle(point)) {
+                        Action::MoveAnnotation(*index, annotation.clone())
+                    } else if let Some(handle) = st.selection.handle_at(point) {
                         Action::Resize(handle, rect)
+                    } else if let (None, true, Some(index)) = (tool, rect.contains(point), st.canvas.hit_annotation(point)) {
+                        Action::MoveAnnotation(index, st.canvas.annotations()[index].clone())
+                    } else if tool.is_some() && ctrl && rect.contains(point) {
+                        Action::Move(rect)
                     } else if let (Some(tool), true) = (tool, rect.contains(point)) {
                         if tool == AnnotationTool::Text { Action::EditText } else { Action::Annotate(tool) }
                     } else if tool.is_none() && rect.contains(point) {
                         if is_double { Action::Finish } else { Action::Move(rect) }
-                    } else if st.canvas.has_annotations() {
-                        // Starting a new selection would throw away the marks already made.
-                        Action::Ignore
                     } else {
                         Action::NewSelection
                     }
@@ -357,6 +368,20 @@ impl Overlay {
         };
 
         match action {
+            Action::ReshapeAnnotation(index, handle, start) => {
+                let mut st = self.st.borrow_mut();
+                st.canvas.select(Some(index));
+                st.drag = DragMode::ReshapingAnnotation { index, handle, start };
+            }
+            Action::MoveAnnotation(index, start) => {
+                {
+                    let mut st = self.st.borrow_mut();
+                    st.canvas.select(Some(index));
+                    st.drag = DragMode::MovingAnnotation { index, start, mouse: point };
+                }
+                self.area.set_cursor_from_name(Some("grabbing"));
+                self.area.queue_draw();
+            }
             Action::Resize(handle, start) => {
                 self.st.borrow_mut().drag = DragMode::Resizing { handle, start, mouse: point };
                 self.toolbar.widget.set_visible(false);
@@ -372,11 +397,13 @@ impl Overlay {
             Action::EditText => self.begin_text_editing(point),
             Action::Finish => self.finish(CaptureOutput::Primary),
             Action::Move(start) => {
+                if tool.is_none() {
+                    self.st.borrow_mut().canvas.select(None);
+                }
                 self.st.borrow_mut().drag = DragMode::Moving { start, mouse: point };
                 self.area.set_cursor_from_name(Some("grabbing"));
                 self.toolbar.widget.set_visible(false);
             }
-            Action::Ignore => {}
             Action::NewSelection => {
                 if let Some(coordinator) = self.coordinator.upgrade() {
                     if !coordinator.begin_selection(self) {
@@ -385,8 +412,10 @@ impl Overlay {
                 }
                 {
                     let mut st = self.st.borrow_mut();
+                    // Marks already made are kept; a stray click outside restores the previous selection.
+                    let previous = if st.canvas.has_annotations() { st.selection.rect() } else { None };
                     st.selection.clear();
-                    st.drag = DragMode::Creating { anchor: point };
+                    st.drag = DragMode::Creating { anchor: point, previous };
                 }
                 self.toolbar.widget.set_visible(false);
                 self.area.queue_draw();
@@ -397,8 +426,9 @@ impl Overlay {
     fn mouse_dragged(self: &Rc<Self>, point: Point) {
         {
             let mut st = self.st.borrow_mut();
-            match st.drag {
-                DragMode::Creating { anchor } => {
+            let drag = st.drag.clone();
+            match drag {
+                DragMode::Creating { anchor, .. } => {
                     let rect = st.selection.rect_from(anchor, st.selection.clamp_point(point));
                     st.selection.set(Some(rect));
                 }
@@ -411,6 +441,13 @@ impl Overlay {
                     st.selection.set(Some(rect));
                 }
                 DragMode::Annotating => st.canvas.update(point),
+                DragMode::MovingAnnotation { index, start, mouse } => {
+                    let moved = start.translated(Size::new(point.x - mouse.x, point.y - mouse.y));
+                    st.canvas.replace(index, moved);
+                }
+                DragMode::ReshapingAnnotation { index, handle, start } => {
+                    st.canvas.replace(index, start.with_handle_moved(handle, point));
+                }
                 DragMode::None => return,
             }
         }
@@ -418,18 +455,18 @@ impl Overlay {
     }
 
     fn mouse_up(self: &Rc<Self>) {
-        let drag = self.st.borrow().drag;
+        let drag = self.st.borrow().drag.clone();
         match drag {
-            DragMode::Creating { .. } => {
+            DragMode::Creating { previous, .. } => {
                 let mut st = self.st.borrow_mut();
                 let big_enough = st
                     .selection
                     .rect()
                     .is_some_and(|r| r.width >= SelectionManager::MINIMUM_SIZE && r.height >= SelectionManager::MINIMUM_SIZE);
-                // A click without a drag selects the whole display.
+                // A click without a drag selects the whole display, unless that would discard a selection with marks.
                 if !big_enough {
-                    let bounds = st.selection.bounds();
-                    st.selection.set(Some(bounds));
+                    let rect = previous.unwrap_or_else(|| st.selection.bounds());
+                    st.selection.set(Some(rect));
                 }
             }
             DragMode::Annotating => {
@@ -474,6 +511,17 @@ impl Overlay {
             gdk::Key::Return | gdk::Key::KP_Enter | gdk::Key::ISO_Enter => {
                 if has_selection {
                     self.finish(CaptureOutput::Primary);
+                }
+                return glib::Propagation::Stop;
+            }
+            gdk::Key::Delete | gdk::Key::BackSpace => {
+                let (deleted, can_undo) = {
+                    let mut st = self.st.borrow_mut();
+                    (st.canvas.delete_selected(), st.canvas.has_annotations())
+                };
+                if deleted {
+                    self.tool_state.set_can_undo(can_undo);
+                    self.area.queue_draw();
                 }
                 return glib::Propagation::Stop;
             }
@@ -693,8 +741,17 @@ impl Overlay {
         let st = self.st.borrow();
         let Some(rect) = st.selection.rect() else { return "crosshair" };
         let Some(point) = st.pointer else { return "crosshair" };
+        if st.canvas.handle_at(point).is_some() {
+            return "crosshair";
+        }
+        if st.canvas.is_on_move_handle(point) {
+            return "grab";
+        }
         if let Some(handle) = st.selection.handle_at(point) {
             return handle.cursor_name();
+        }
+        if self.tool_state.tool().is_none() && rect.contains(point) && st.canvas.hit_annotation(point).is_some() {
+            return "grab";
         }
         if rect.contains(point) {
             return match self.tool_state.tool() {
@@ -734,6 +791,13 @@ impl Overlay {
         cr.rectangle(sel.x, sel.y, sel.width, sel.height);
         cr.clip();
         draw::draw_annotations(cr, st.canvas.annotations(), st.canvas.in_progress());
+        if st.canvas.in_progress().is_none() {
+            if let Some(annotation) = st.canvas.selected().and_then(|i| st.canvas.annotations().get(i)) {
+                for p in annotation.handles().into_iter().chain(annotation.move_handle()) {
+                    draw_handle_dot(cr, p);
+                }
+            }
+        }
         let _ = cr.restore();
 
         // Thin dark outline under a white line keeps the border visible on any background.
@@ -747,18 +811,21 @@ impl Overlay {
 
         if !matches!(st.drag, DragMode::Creating { .. }) {
             for handle in selection::visible_handles(&sel) {
-                let p = handle.point(&sel);
-                cr.arc(p.x, p.y, 4.0, 0.0, std::f64::consts::TAU);
-                cr.set_source_rgb(1.0, 1.0, 1.0);
-                let _ = cr.fill_preserve();
-                cr.set_source_rgba(0.0, 0.0, 0.0, 0.3);
-                cr.set_line_width(1.0);
-                let _ = cr.stroke();
+                draw_handle_dot(cr, handle.point(&sel));
             }
         }
 
         draw_size_badge(cr, &sel, &st.selection.bounds());
     }
+}
+
+fn draw_handle_dot(cr: &Context, p: Point) {
+    cr.arc(p.x, p.y, 4.0, 0.0, std::f64::consts::TAU);
+    cr.set_source_rgb(1.0, 1.0, 1.0);
+    let _ = cr.fill_preserve();
+    cr.set_source_rgba(0.0, 0.0, 0.0, 0.3);
+    cr.set_line_width(1.0);
+    let _ = cr.stroke();
 }
 
 fn fit_text_field(field: &gtk::Text, attributes: &pango::AttrList) {

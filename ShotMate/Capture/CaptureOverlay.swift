@@ -82,10 +82,12 @@ final class CaptureOverlayView: NSView, NSTextFieldDelegate {
 
     private enum DragMode {
         case none
-        case creating(anchor: CGPoint)
+        case creating(anchor: CGPoint, previous: CGRect?)
         case moving(start: CGRect, mouse: CGPoint)
         case resizing(SelectionHandle, start: CGRect, mouse: CGPoint)
         case annotating
+        case movingAnnotation(index: Int, start: Annotation, mouse: CGPoint)
+        case reshapingAnnotation(index: Int, handle: Int, start: Annotation)
     }
 
     private var dragMode = DragMode.none
@@ -161,8 +163,29 @@ final class CaptureOverlayView: NSView, NSTextFieldDelegate {
         window?.makeFirstResponder(self)
 
         if let rect = selection.rect {
+            if let selected = canvas.selectedIndex, let handle = canvas.handle(at: point) {
+                dragMode = .reshapingAnnotation(index: selected, handle: handle, start: canvas.annotations[selected])
+                return
+            }
+            if let selected = canvas.selectedIndex, canvas.isOnMoveHandle(point) {
+                dragMode = .movingAnnotation(index: selected, start: canvas.annotations[selected], mouse: point)
+                return
+            }
             if let handle = selection.handle(at: point) {
                 dragMode = .resizing(handle, start: rect, mouse: point)
+                setToolbarVisible(false)
+                return
+            }
+            if toolState.tool == nil, rect.contains(point), let index = canvas.hitAnnotation(at: point) {
+                canvas.select(index)
+                dragMode = .movingAnnotation(index: index, start: canvas.annotations[index], mouse: point)
+                NSCursor.closedHand.set()
+                return
+            }
+            // ⌘-drag moves the selection even while an annotation tool is active.
+            if toolState.tool != nil, event.modifierFlags.contains(.command), rect.contains(point) {
+                dragMode = .moving(start: rect, mouse: point)
+                NSCursor.closedHand.set()
                 setToolbarVisible(false)
                 return
             }
@@ -176,6 +199,7 @@ final class CaptureOverlayView: NSView, NSTextFieldDelegate {
                 return
             }
             if toolState.tool == nil, rect.contains(point) {
+                canvas.select(nil)
                 if event.clickCount == 2 {
                     coordinator?.finish(.primary, from: self)
                     return
@@ -185,13 +209,13 @@ final class CaptureOverlayView: NSView, NSTextFieldDelegate {
                 setToolbarVisible(false)
                 return
             }
-            // Starting a new selection would throw away the marks already made.
-            if canvas.hasAnnotations { return }
         }
 
         guard coordinator?.overlayWillBeginSelection(self) ?? true else { return }
+        // Marks already made are kept; a stray click outside restores the previous selection.
+        let previous = canvas.hasAnnotations ? selection.rect : nil
         selection.clear()
-        dragMode = .creating(anchor: point)
+        dragMode = .creating(anchor: point, previous: previous)
         setToolbarVisible(false)
         refreshChrome()
     }
@@ -199,7 +223,7 @@ final class CaptureOverlayView: NSView, NSTextFieldDelegate {
     override func mouseDragged(with event: NSEvent) {
         let point = location(of: event)
         switch dragMode {
-        case .creating(let anchor):
+        case .creating(let anchor, _):
             selection.set(selection.rect(from: anchor, to: clamped(point)))
         case .moving(let start, let mouse):
             selection.set(selection.moved(start, by: CGSize(width: point.x - mouse.x, height: point.y - mouse.y)))
@@ -207,6 +231,12 @@ final class CaptureOverlayView: NSView, NSTextFieldDelegate {
             selection.set(selection.resized(start, handle: handle, by: CGSize(width: point.x - mouse.x, height: point.y - mouse.y)))
         case .annotating:
             canvas.update(to: point)
+            return
+        case .movingAnnotation(let index, let start, let mouse):
+            canvas.replace(at: index, with: start.translated(by: CGSize(width: point.x - mouse.x, height: point.y - mouse.y)))
+            return
+        case .reshapingAnnotation(let index, let handle, let start):
+            canvas.replace(at: index, with: start.moving(handle: handle, to: point))
             return
         case .none:
             return
@@ -216,16 +246,16 @@ final class CaptureOverlayView: NSView, NSTextFieldDelegate {
 
     override func mouseUp(with event: NSEvent) {
         switch dragMode {
-        case .creating:
-            // A click without a drag selects the whole display.
+        case .creating(_, let previous):
             if let rect = selection.rect, rect.width >= SelectionManager.minimumSize, rect.height >= SelectionManager.minimumSize {
                 break
             }
-            selection.set(bounds)
+            // A click without a drag selects the whole display, unless it would discard a selection with marks.
+            selection.set(previous ?? bounds)
         case .annotating:
             canvas.end()
             toolState.canUndo = canvas.hasAnnotations
-        case .moving, .resizing, .none:
+        case .moving, .resizing, .movingAnnotation, .reshapingAnnotation, .none:
             break
         }
         dragMode = .none
@@ -247,6 +277,9 @@ final class CaptureOverlayView: NSView, NSTextFieldDelegate {
             coordinator?.cancel()
         case kVK_Return, kVK_ANSI_KeypadEnter:
             if hasSelection { coordinator?.finish(.primary, from: self) }
+        case kVK_Delete, kVK_ForwardDelete:
+            canvas.deleteSelected()
+            toolState.canUndo = canvas.hasAnnotations
         case kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow, kVK_DownArrow:
             nudgeSelection(keyCode: Int(event.keyCode), by: modifiers.contains(.shift) ? 10 : 1)
         default:
@@ -474,7 +507,10 @@ final class CaptureOverlayView: NSView, NSTextFieldDelegate {
         if let toolbarHost, !toolbarHost.isHidden, toolbarHost.frame.contains(point) { return .arrow }
         if let textField, textField.frame.contains(point) { return .iBeam }
         guard let rect = selection.rect else { return .crosshair }
+        if canvas.handle(at: point) != nil { return .crosshair }
+        if canvas.isOnMoveHandle(point) { return .openHand }
         if let handle = selection.handle(at: point) { return handle.cursor }
+        if toolState.tool == nil, rect.contains(point), canvas.hitAnnotation(at: point) != nil { return .openHand }
         if rect.contains(point) {
             switch toolState.tool {
             case .text: return .iBeam

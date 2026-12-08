@@ -33,8 +33,8 @@ public static class SelectionHandles
 public sealed class SelectionManager
 {
     public const double MinimumSize = 4;
-    private const double HandleHitRadius = 9;
-    private const double EdgeHitTolerance = 4;
+    private const double HandleHitRadius = 12;
+    private const double EdgeHitTolerance = 6;
 
     public SelectionManager(RectD bounds)
     {
@@ -48,6 +48,16 @@ public sealed class SelectionManager
     public void Set(RectD? rect) => Rect = rect is { } value ? Normalized(value) : null;
 
     public void Clear() => Rect = null;
+
+    /// <summary>
+    /// Finishes a drag-to-select. A stray click (below the minimum size) selects the whole display,
+    /// unless <paramref name="previous"/> is given, in which case that selection is restored.
+    /// </summary>
+    public void FinishCreating(RectD? previous)
+    {
+        if (Rect is { Width: >= MinimumSize, Height: >= MinimumSize }) return;
+        Set(previous ?? Bounds);
+    }
 
     public RectD RectFrom(PointD anchor, PointD point) => Normalized(RectD.FromPoints(anchor, point));
 
